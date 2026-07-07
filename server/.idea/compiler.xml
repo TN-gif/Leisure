@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <annotationProcessing>
+      <profile name="Maven default annotation processors profile" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <module name="bb-message-service" />
+        <module name="bb-common" />
+        <module name="bb-ai-service" />
+        <module name="bb-file-service" />
+        <module name="bb-iam-service" />
+        <module name="bb-admin-ops-service" />
+        <module name="bb-gateway" />
+        <module name="bb-marketplace-service" />
+        <module name="bb-reputation-service" />
+        <module name="bb-court-service" />
+      </profile>
+    </annotationProcessing>
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="bb-admin-ops-service" options="-parameters" />
+      <module name="bb-ai-service" options="-parameters" />
+      <module name="bb-common" options="-parameters" />
+      <module name="bb-court-service" options="-parameters" />
+      <module name="bb-file-service" options="-parameters" />
+      <module name="bb-gateway" options="-parameters" />
+      <module name="bb-iam-service" options="-parameters" />
+      <module name="bb-marketplace-service" options="-parameters" />
+      <module name="bb-message-service" options="-parameters" />
+      <module name="bb-reputation-service" options="-parameters" />
+    </option>
+  </component>
+</project>
