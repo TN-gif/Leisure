@@ -122,6 +122,21 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'main', title: '小法庭', requiresAuth: true, nav: 'court' },
   },
   {
+    path: '/court/create',
+    name: 'court-create',
+    component: () => import('@/views/court/CourtCreate.vue'),
+    meta: {
+      layout: 'main',
+      title: '发起小法庭',
+      requiresAuth: true,
+      requiresCert: true,
+      nav: 'court',
+      backTarget: '/court',
+      backLabel: '返回小法庭',
+      backTone: 'dark',
+    },
+  },
+  {
     path: '/court/:id(\\d+)',
     name: 'court-detail',
     component: () => import('@/views/court/CaseDetail.vue'),

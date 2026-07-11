@@ -325,7 +325,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MagicStick } from '@element-plus/icons-vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { taskApi } from '@/api/task'
 import { aiApi } from '@/api/ai'
 import {
@@ -358,6 +358,7 @@ const pageBack = usePageBack()
 
 const taskId = computed(() => (route.params.id ? Number(route.params.id) : null))
 const isEdit = computed(() => taskId.value != null)
+const bangbooDraftId = computed(() => String(route.query.bangbooDraft || ''))
 
 const formRef = ref<FormInstance>()
 const pageLoading = ref(false)
@@ -531,6 +532,37 @@ async function loadTask() {
   }
 }
 
+function loadBangbooDraft() {
+  if (!bangbooDraftId.value || isEdit.value) return
+  const raw = sessionStorage.getItem(`bangboo:taskDraft:${bangbooDraftId.value}`)
+  if (!raw) return
+  try {
+    const draft = JSON.parse(raw) as Partial<CreateTaskRequest>
+    if (draft.title) form.title = draft.title
+    if (draft.description) form.description = draft.description
+    if (draft.category && categoryKeys.includes(draft.category as TaskCategoryT)) form.category = draft.category as TaskCategoryT
+    if (draft.difficulty && (TaskDifficulty as readonly string[]).includes(draft.difficulty)) form.difficulty = draft.difficulty as TaskDifficultyT
+    if (draft.bountyAmount != null) form.bountyAmount = Number(draft.bountyAmount)
+    if (draft.bountyType && bountyTypeKeys.includes(draft.bountyType as BountyTypeT)) form.bountyType = draft.bountyType as BountyTypeT
+    if (draft.location) form.location = draft.location
+    if (draft.deadline) form.deadline = draft.deadline
+    if (draft.completionStandard) form.completionStandard = draft.completionStandard
+    if (draft.evidenceRequirement) form.evidenceRequirement = draft.evidenceRequirement
+    if (draft.coverImageUrl) {
+      form.coverImageUrl = draft.coverImageUrl
+      coverUrls.value = [draft.coverImageUrl]
+    }
+    ElMessage.success('已载入智能布草稿，请核对后发布')
+  } catch {
+    ElMessage.warning('智能布草稿读取失败，请手动填写')
+  }
+}
+
+async function initPage() {
+  if (isEdit.value) await loadTask()
+  else loadBangbooDraft()
+}
+
 /* —— 提交 —— */
 async function onSubmit() {
   if (!formRef.value) return
@@ -539,10 +571,18 @@ async function onSubmit() {
 
   submitting.value = true
   try {
+    await ElMessageBox.confirm(
+      isEdit.value ? '确认保存这次委托修改？' : '确认发布该委托并进入审核流程？',
+      '提交确认',
+      { confirmButtonText: isEdit.value ? '确认保存' : '确认发布', cancelButtonText: '再检查一下', type: 'warning' },
+    )
     const payload: CreateTaskRequest = { ...form }
     const res = isEdit.value
       ? await taskApi.update(taskId.value as number, payload)
       : await taskApi.create(payload)
+    if (bangbooDraftId.value) {
+      sessionStorage.removeItem(`bangboo:taskDraft:${bangbooDraftId.value}`)
+    }
     ElMessage.success(isEdit.value ? '委托已更新' : '悬赏发布成功')
     router.push(`/tasks/${res.id}`)
   } catch {
@@ -557,7 +597,7 @@ function goBack() {
   else router.push('/')
 }
 
-onMounted(loadTask)
+onMounted(initPage)
 </script>
 
 <style scoped>

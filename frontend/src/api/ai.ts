@@ -80,7 +80,72 @@ export interface ChatResponse {
   data?: unknown
 }
 
+export interface AssistantActionRef {
+  label: string
+  operation: string
+  actionId?: string
+  requiresConfirm: boolean
+  route?: { name: string; params?: Record<string, string | number>; query?: Record<string, string> }
+  draftStorageKey?: 'task' | 'court' | string
+}
+
+export interface AssistantCard {
+  cardId: string
+  type: 'TEXT' | 'CREATE_TASK' | 'DELETE_TASK' | 'DELETE_TASK_CANDIDATES' | 'RECOMMEND_TASKS' | 'APPLY_TASK' | 'CREATE_COURT_CASE' | 'CREATE_COURT_CASE_CANDIDATES' | 'ACTION_RESULT' | string
+  title: string
+  summary: string
+  riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | string
+  items?: Array<Record<string, unknown>>
+  draft?: unknown
+  target?: Record<string, unknown>
+  primaryAction?: AssistantActionRef
+  secondaryAction?: AssistantActionRef
+}
+
+export interface AssistantChatRequest {
+  message: string
+  context?: string
+  routeName?: string
+  taskId?: number | null
+  contractId?: number | null
+  courtCaseId?: number | null
+}
+
+export interface AssistantChatResponse {
+  reply: string
+  type: string
+  cards?: AssistantCard[]
+  suggestions?: string[]
+  traceId?: string
+}
+
+export interface ConfirmAssistantActionResponse {
+  reply: string
+  type: string
+  success: boolean
+  operation: string
+  targetId?: number
+  detailRoute?: { name: string; params?: Record<string, string | number>; query?: Record<string, string> }
+  result?: unknown
+}
+
 export const aiApi = {
+  /** 智能布智能体对话 */
+  assistantChat(data: AssistantChatRequest) {
+    return request<AssistantChatResponse>({
+      url: '/ai/assistant/chat',
+      method: 'post',
+      data,
+    })
+  },
+  /** 确认执行智能布待确认动作 */
+  confirmAssistantAction(actionId: string, data?: { confirmText?: string }) {
+    return request<ConfirmAssistantActionResponse>({
+      url: `/ai/assistant/actions/${actionId}/confirm`,
+      method: 'post',
+      data: data || {},
+    })
+  },
   /** 智能布对话 */
   chat(data: { message: string; context?: string }) {
     return request<ChatResponse>({

@@ -28,7 +28,34 @@
             <el-icon><WarningFilled /></el-icon>
             <span>{{ msg.content }}</span>
           </div>
-          <p v-else class="bb-msg__text">{{ msg.content }}</p>
+          <template v-else>
+            <p class="bb-msg__text">{{ msg.content }}</p>
+            <div v-if="msg.cards?.length" class="bb-cards">
+              <article v-for="card in msg.cards" :key="card.cardId" class="bb-card" :class="`bb-card--${card.riskLevel || 'LOW'}`">
+                <div class="bb-card__head">
+                  <strong>{{ card.title }}</strong>
+                  <span v-if="card.riskLevel" class="bb-card__risk">{{ card.riskLevel }}</span>
+                </div>
+                <p>{{ card.summary }}</p>
+                <div v-if="card.items?.length" class="bb-card__items">
+                  <div v-for="item in card.items" :key="String(item.taskId || item.id || item.title)" class="bb-card__item">
+                    <strong>{{ item.title }}</strong>
+                    <span v-if="item.bountyAmount != null">赏金 {{ item.bountyAmount }}</span>
+                    <button v-if="item.route" type="button" @click="$emit('card-detail', itemDetailCard(card, item))">查看详情</button>
+                    <button v-if="item.taskId || item.contractId" type="button" @click="$emit('quick-command', candidateCommand(card, item))">{{ candidateLabel(card) }}</button>
+                  </div>
+                </div>
+                <div class="bb-card__actions">
+                  <button v-if="card.primaryAction" class="bb-card__btn bb-card__btn--primary" type="button" @click="$emit('card-action', card, card.primaryAction)">
+                    {{ card.primaryAction.label }}
+                  </button>
+                  <button v-if="card.secondaryAction" class="bb-card__btn" type="button" @click="$emit('card-detail', card)">
+                    {{ card.secondaryAction.label }}
+                  </button>
+                </div>
+              </article>
+            </div>
+          </template>
         </div>
       </article>
 
@@ -99,6 +126,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import type { BangbooMood, ChatMessage, QuickCommand } from '@/stores/bangboo'
+import type { AssistantActionRef, AssistantCard } from '@/api/ai'
 import BangbooAvatar from './BangbooAvatar.vue'
 
 const props = defineProps<{
@@ -111,11 +139,44 @@ const props = defineProps<{
 const emit = defineEmits<{
   send: [text: string]
   'quick-command': [action: string]
+  'card-action': [card: AssistantCard, action: AssistantActionRef]
+  'card-detail': [card: AssistantCard]
 }>()
 
 const inputText = ref('')
 const messagesRef = ref<HTMLElement>()
 const inputRef = ref<HTMLTextAreaElement>()
+
+function candidateLabel(card: AssistantCard) {
+  if (card.type === 'DELETE_TASK_CANDIDATES') return '选择这条'
+  if (card.type === 'CREATE_COURT_CASE_CANDIDATES') return '基于这条发起'
+  return '使用这条'
+}
+
+function candidateCommand(card: AssistantCard, item: Record<string, unknown>) {
+  if (card.type === 'DELETE_TASK_CANDIDATES' && item.taskId) {
+    return `取消任务 ${item.taskId}`
+  }
+  if (card.type === 'CREATE_COURT_CASE_CANDIDATES' && item.contractId) {
+    return `基于契约 ${item.contractId} 发起小法庭`
+  }
+  if (item.taskId) {
+    return `申请任务 ${item.taskId}`
+  }
+  return String(item.title || '')
+}
+
+function itemDetailCard(card: AssistantCard, item: Record<string, unknown>): AssistantCard {
+  return {
+    ...card,
+    secondaryAction: {
+      label: '查看详情',
+      operation: 'VIEW_DETAIL',
+      requiresConfirm: false,
+      route: item.route as AssistantActionRef['route'],
+    },
+  }
+}
 
 function scrollToBottom(immediate = false) {
   nextTick(() => {
@@ -631,6 +692,82 @@ defineExpose({ scrollToBottom })
 
 @keyframes bb-spin {
   to { transform: rotate(360deg); }
+}
+
+.bb-cards {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.bb-card {
+  border: 2px solid var(--border-hard);
+  background: rgba(255,255,255,0.72);
+  padding: 12px;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: 3px 3px 0 rgba(0,0,0,0.18);
+}
+
+.bb-card--HIGH {
+  border-color: var(--red);
+}
+
+.bb-card__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--font-display);
+}
+
+.bb-card__risk {
+  font-size: 10px;
+  background: var(--ink);
+  color: var(--lime);
+  padding: 2px 6px;
+}
+
+.bb-card p {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bb-card__items {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.bb-card__item {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  background: rgba(0,0,0,0.05);
+  border-left: 3px solid var(--lime);
+  font-size: 12px;
+}
+
+.bb-card__item button,
+.bb-card__btn {
+  border: 2px solid var(--border-hard);
+  background: var(--bg-card);
+  color: var(--ink);
+  padding: 6px 10px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.bb-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.bb-card__btn--primary {
+  background: var(--lime);
 }
 
 .bb-chat__meta {

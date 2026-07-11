@@ -5,12 +5,15 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 
+import type { AssistantCard } from '@/api/ai'
+
 export type BangbooMood = 'idle' | 'thinking' | 'talking' | 'happy' | 'sleeping'
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
   content: string
+  cards?: AssistantCard[]
   timestamp: number
   status: 'sending' | 'done' | 'error'
 }
@@ -98,11 +101,12 @@ export const useBangbooStore = defineStore('bangboo', () => {
     return msg
   }
 
-  function addAssistantMessage(content: string, status: ChatMessage['status'] = 'done'): ChatMessage {
+  function addAssistantMessage(content: string, status: ChatMessage['status'] = 'done', cards?: AssistantCard[]): ChatMessage {
     const msg: ChatMessage = {
       id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       role: 'assistant',
       content,
+      cards,
       timestamp: Date.now(),
       status,
     }
@@ -123,11 +127,12 @@ export const useBangbooStore = defineStore('bangboo', () => {
     })
   }
 
-  function updateMessageStatus(id: string, status: ChatMessage['status'], content?: string) {
+  function updateMessageStatus(id: string, status: ChatMessage['status'], content?: string, cards?: AssistantCard[]) {
     const msg = messages.value.find(m => m.id === id)
     if (msg) {
       msg.status = status
       if (content !== undefined) msg.content = content
+      if (cards !== undefined) msg.cards = cards
     }
   }
 

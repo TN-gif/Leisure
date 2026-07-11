@@ -55,6 +55,8 @@
           :sending="sending"
           @send="handleSend"
           @quick-command="handleQuickCommand"
+          @card-action="handleCardAction"
+          @card-detail="handleCardDetail"
         />
 
         <div class="bb-panel__film" aria-hidden="true" />
@@ -65,13 +67,17 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useBangbooStore, type BangbooMood } from '@/stores/bangboo'
-import { aiApi } from '@/api/ai'
+import { useAuthStore } from '@/stores/auth'
+import { aiApi, type AssistantActionRef, type AssistantCard } from '@/api/ai'
 import BangbooAvatar from './BangbooAvatar.vue'
 import BangbooChat from './BangbooChat.vue'
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 const bangboo = useBangbooStore()
 const chatRef = ref<InstanceType<typeof BangbooChat>>()
 const sending = ref(false)
@@ -96,12 +102,45 @@ function scrollChatToBottom() {
 
 function handleOpen() {
   bangboo.open()
+  if (!auth.isLoggedIn) {
+    bangboo.addAssistantMessage('请先登录后再使用智能布，我才能确认你的身份并安全地处理委托。')
+  } else if (!auth.isCertified) {
+    bangboo.addAssistantMessage('智能布的委托和小法庭能力需要校园认证。请先完成认证后再来找我。')
+  }
   scrollChatToBottom()
+}
+
+function currentId(name: 'id'): number | null {
+  const raw = route.params[name]
+  const value = Array.isArray(raw) ? raw[0] : raw
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function routeContext() {
+  const routeName = String(route.name || '')
+  return {
+    routeName,
+    taskId: routeName.includes('task') ? currentId('id') : null,
+    contractId: routeName.includes('contract') ? currentId('id') : null,
+    courtCaseId: routeName.includes('court') ? currentId('id') : null,
+  }
 }
 
 async function handleSend(text: string) {
   bangboo.addUserMessage(text)
   scrollChatToBottom()
+
+  if (!auth.isLoggedIn) {
+    bangboo.addAssistantMessage('请先登录后再使用智能布。')
+    scrollChatToBottom()
+    return
+  }
+  if (!auth.isCertified) {
+    bangboo.addAssistantMessage('请先完成校园认证，认证后我就能帮你发布委托、申请委托和发起小法庭。')
+    scrollChatToBottom()
+    return
+  }
 
   const assistantMsg = bangboo.addAssistantMessage('', 'sending')
   bangboo.setMood('thinking')
@@ -109,9 +148,13 @@ async function handleSend(text: string) {
   scrollChatToBottom()
 
   try {
-    const context = `当前页面: ${String(route.name) || route.path}`
-    const res = await aiApi.chat({ message: text, context })
-    bangboo.updateMessageStatus(assistantMsg.id, 'done', res.reply)
+    const ctx = routeContext()
+    const res = await aiApi.assistantChat({
+      message: text,
+      context: `当前页面: ${String(route.name) || route.path}`,
+      ...ctx,
+    })
+    bangboo.updateMessageStatus(assistantMsg.id, 'done', res.reply, res.cards || [])
     bangboo.setMood('talking')
     window.setTimeout(() => bangboo.setMood('idle'), 1800)
   } catch (err) {
@@ -130,6 +173,55 @@ async function handleSend(text: string) {
 
 async function handleQuickCommand(action: string) {
   await handleSend(action)
+}
+
+function draftKey(card: AssistantCard) {
+  return `bangboo:${card.type === 'CREATE_COURT_CASE' ? 'courtDraft' : 'taskDraft'}:${card.cardId}`
+}
+
+async function handleCardDetail(card: AssistantCard) {
+  const action = card.secondaryAction
+  if (!action?.route) return
+  if (card.draft) {
+    sessionStorage.setItem(draftKey(card), JSON.stringify(card.draft))
+  }
+  const routeQuery = {
+    ...(action.route.query || {}),
+    bangbooDraft: card.draft ? card.cardId : undefined,
+  }
+  const resolved = router.resolve({
+    name: action.route.name,
+    params: action.route.params,
+    query: routeQuery,
+  })
+  window.open(resolved.href, '_blank')
+}
+
+async function handleCardAction(card: AssistantCard, action: AssistantActionRef) {
+  if (!action.actionId) {
+    if (action.route) await handleCardDetail(card)
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确认执行“${action.label}”？该操作会提交到后端并生效。`,
+      '智能布确认',
+      { confirmButtonText: action.label, cancelButtonText: '再想想', type: card.riskLevel === 'HIGH' ? 'warning' : 'info' },
+    )
+    const res = await aiApi.confirmAssistantAction(action.actionId, { confirmText: action.label })
+    bangboo.addAssistantMessage(res.reply || '操作已完成')
+    ElMessage.success(res.reply || '操作已完成')
+    if (res.detailRoute?.name) {
+      await router.push({ name: res.detailRoute.name, params: res.detailRoute.params, query: res.detailRoute.query })
+      bangboo.close()
+    }
+  } catch (err) {
+    if (err !== 'cancel') {
+      console.error('[Bangboo] Action error:', err)
+    }
+  } finally {
+    scrollChatToBottom()
+  }
 }
 </script>
 
